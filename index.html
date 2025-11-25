@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom Chromecast Receiver</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Google Cast Receiver SDK -->
+    <script src="//www.gstatic.com/cast/sdk/libs/caf/3.0.0/cast_receiver_framework.js"></script>
+    <style>
+        /* Custom styles for the receiver screen */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #1a1a1a; /* Dark background suitable for TV display */
+        }
+        #message-box {
+            min-height: 10rem;
+            transition: all 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center h-screen p-8">
+
+    <!-- Main Content Area -->
+    <div class="w-full max-w-4xl bg-gray-800 p-8 md:p-12 rounded-xl shadow-2xl text-white">
+        
+        <h1 class="text-4xl font-extrabold text-indigo-400 mb-6 text-center">
+            Custom Cast Receiver
+        </h1>
+
+        <div id="message-box" class="bg-gray-700 p-6 rounded-lg border-2 border-indigo-500 flex flex-col items-center justify-center">
+            <svg id="status-icon" class="w-12 h-12 text-indigo-400 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <p id="status-message" class="mt-4 text-xl font-medium text-gray-300 text-center">
+                Waiting for sender connection...
+            </p>
+        </div>
+
+        <div id="debug-info" class="mt-8 text-sm text-gray-400 bg-gray-900 p-4 rounded-lg">
+            <p>App ID: <span id="app-id">...</span></p>
+            <p>Current State: <span id="app-state">LOADING</span></p>
+        </div>
+    </div>
+
+    <script>
+        // --- Cast Receiver Initialization Logic ---
+
+        // Firebase-like global variables are not relevant for a Cast Receiver,
+        // but we'll include the standard setup logic for completeness.
+        // For a true Cast app, storage is typically managed by the Sender app.
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-cast-app-id';
+        
+        // Update the App ID display
+        document.getElementById('app-id').textContent = appId;
+
+        const context = cast.framework.CastReceiverContext.getInstance();
+        const playerManager = context.getPlayerManager();
+
+        // 1. Core Receiver Initialization
+        context.start({
+            // Replace with your actual application ID registered on the Google Cast developer console
+            customNamespaces: {
+                'urn:x-cast:com.example.custom.namespace': cast.framework.system.MessageType.JSON
+            }
+        });
+
+        const statusMessage = document.getElementById('status-message');
+        const appState = document.getElementById('app-state');
+        const statusIcon = document.getElementById('status-icon');
+
+        // 2. Handle System Messages and State Changes
+        context.addEventListener(cast.framework.system.EventType.READY, () => {
+            console.log('Cast Receiver is ready.');
+            statusMessage.textContent = 'Ready! Waiting for commands...';
+            statusIcon.classList.remove('animate-spin');
+            appState.textContent = 'READY';
+        });
+
+        context.addEventListener(cast.framework.system.EventType.SENDER_CONNECTED, (e) => {
+            console.log('Sender connected:', e.data);
+            statusMessage.textContent = `Sender Connected. Total Senders: ${context.getSenders().length}`;
+            appState.textContent = 'CONNECTED';
+        });
+
+        context.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, (e) => {
+            console.log('Sender disconnected:', e.data);
+            statusMessage.textContent = `Sender Disconnected. Total Senders: ${context.getSenders().length}`;
+            if (context.getSenders().length === 0) {
+                appState.textContent = 'IDLE';
+                // Optional: Stop the app when the last sender disconnects (default behavior)
+                // window.close(); 
+            }
+        });
+
+        // 3. Handle Custom Messages (The heart of a custom app)
+        context.add ;
+        context.addEventListener(cast.framework.system.EventType.SHUTDOWN, () => {
+            console.log('Cast Receiver is shutting down.');
+            appState.textContent = 'SHUTDOWN';
+            statusMessage.textContent = 'Shutting down...';
+        });
+
+        // 4. Custom Message Handler Example
+        context.addCustomMessageListener('urn:x-cast:com.example.custom.namespace', (customEvent) => {
+            const senderId = customEvent.senderId;
+            const message = customEvent.data;
+            
+            console.log(`Received custom message from ${senderId}:`, message);
+
+            // Update UI based on the message
+            if (message.type === 'UPDATE_TEXT') {
+                statusMessage.textContent = `Message from Sender: "${message.content}"`;
+                appState.textContent = 'RECEIVING DATA';
+            }
+
+            // Send a response back to the sender
+            context.sendCustomMessage(
+                'urn:x-cast:com.example.custom.namespace', 
+                senderId, 
+                { status: 'OK', received: message.type }
+            );
+        });
+
+    </script>
+</body>
+</html>
